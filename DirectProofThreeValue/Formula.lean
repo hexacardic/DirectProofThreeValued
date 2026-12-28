@@ -1,4 +1,5 @@
 import Mathlib.Control.Traversable.Basic
+import Mathlib.Control.Applicative
 
 inductive Formula (p : Type) : Type where
   | Pure : p → Formula p
@@ -115,7 +116,7 @@ def _traverse {m : Type → Type} [Applicative m] {p q : Type} :
 instance : Traversable Formula where
   traverse := Formula._traverse
 
-open Functor
+open Functor (map)
 
 instance : LawfulTraversable Formula where
   id_traverse := by
@@ -145,26 +146,124 @@ instance : LawfulTraversable Formula where
     intro F G _ _ _ _ p q r f g x
     induction x with
     | Pure x =>
-      change Pure <$> Comp.mk (f <$> g x) =
-        Comp.mk (traverse f <$> Pure <$> g x)
-      rw[Comp.map_mk, ← comp_map, ← comp_map]
+      change Pure <$> Functor.Comp.mk (f <$> g x) =
+        Functor.Comp.mk (traverse f <$> Pure <$> g x)
+      rw[Functor.Comp.map_mk, ← comp_map, ← comp_map]
       rfl
     | Not x hx =>
-      change Not <$> traverse (Comp.mk ∘ map f ∘ g) x =
-        Comp.mk (traverse f <$> Not <$> traverse g x)
-      rw[hx, Comp.map_mk, ← comp_map, ← comp_map]
+      change Not <$> traverse (Functor.Comp.mk ∘ map f ∘ g) x =
+        Functor.Comp.mk (traverse f <$> Not <$> traverse g x)
+      rw[hx, Functor.Comp.map_mk, ← comp_map, ← comp_map]
       rfl
     | And x y hx hy =>
-      change And <$> traverse (Comp.mk ∘ map f ∘ g) x <*> traverse _ y =
-        Comp.mk (traverse f <$> (And <$> traverse g x <*> traverse g y))
-      rw[hx, hy, Comp.map_mk]
-      change (· <*> ·) <$>
-        ((And <$> ·) <$> traverse f <$> traverse g x) <*>
-        (traverse f <$> traverse g y) =
-        traverse f <$> (And <$> traverse g x <*> traverse g y)
-      sorry
-    | _ => sorry
-  traverse_eq_map_id := sorry
-  naturality := sorry
+      change And <$> traverse (Functor.Comp.mk ∘ map f ∘ g) x <*> traverse _ y =
+        Functor.Comp.mk (traverse f <$> (And <$> traverse g x <*> traverse g y))
+      simp only
+        [ hx
+        , hy
+        , Functor.Comp.map_mk
+        , Comp.seq_mk
+        , seq_map_assoc
+        , map_seq
+        , Functor.map_map
+        ]
+      rfl
+    | Or x y hx hy =>
+      change Or <$> traverse (Functor.Comp.mk ∘ map f ∘ g) x <*> traverse _ y =
+        Functor.Comp.mk (traverse f <$> (Or <$> traverse g x <*> traverse g y))
+      simp only
+        [ hx
+        , hy
+        , Functor.Comp.map_mk
+        , Comp.seq_mk
+        , seq_map_assoc
+        , map_seq
+        , Functor.map_map
+        ]
+      rfl
+    | Implies x y hx hy =>
+      change Implies <$> traverse (Functor.Comp.mk ∘ map f ∘ g) x <*> traverse _ y =
+        Functor.Comp.mk (traverse f <$> (Implies <$> traverse g x <*> traverse g y))
+      simp only
+        [ hx
+        , hy
+        , Functor.Comp.map_mk
+        , Comp.seq_mk
+        , seq_map_assoc
+        , map_seq
+        , Functor.map_map
+        ]
+      rfl
+    | Equivalent x y hx hy =>
+      change Equivalent <$> traverse (Functor.Comp.mk ∘ map f ∘ g) x <*> traverse _ y =
+        Functor.Comp.mk (traverse f <$> (Equivalent <$> traverse g x <*> traverse g y))
+      simp only
+        [ hx
+        , hy
+        , Functor.Comp.map_mk
+        , Comp.seq_mk
+        , seq_map_assoc
+        , map_seq
+        , Functor.map_map
+        ]
+      rfl
+  traverse_eq_map_id := by
+    intro p q f x
+    induction x with
+    | Pure x =>
+      change Pure <$> (pure (f := Id)) (f x) = pure (Pure <| f x)
+      rw[map_pure]
+    | Not x hx =>
+      change Not <$> traverse ((pure (f := Id)) ∘ f) x = pure (~ (f <$> x))
+      rw[hx, map_pure]
+    | And x y hx hy =>
+      change
+        And <$> traverse ((pure (f := Id)) ∘ f) x <*> traverse (pure ∘ f) y
+        = pure ((f <$> x) ⋀ (f <$> y))
+      simp only [hx, hy, map_pure, seq_pure]
+    | Or x y hx hy =>
+      change
+        Or <$> traverse ((pure (f := Id)) ∘ f) x <*> traverse (pure ∘ f) y
+        = pure ((f <$> x) ⋁ (f <$> y))
+      simp only [hx, hy, map_pure, seq_pure]
+    | Implies x y hx hy =>
+      change
+        Implies <$> traverse ((pure (f := Id)) ∘ f) x <*> traverse (pure ∘ f) y
+        = pure ((f <$> x) ⇒ (f <$> y))
+      simp only [hx, hy, map_pure, seq_pure]
+    | Equivalent x y hx hy =>
+      change
+        Equivalent <$> traverse ((pure (f := Id)) ∘ f) x <*> traverse _ y
+        = pure ((f <$> x) ⇔ (f <$> y))
+      simp only [hx, hy, map_pure, seq_pure]
+  naturality := by
+    intro F G _ _ _ _ η p q f x
+    induction x with
+    | Pure x =>
+      change η (Pure <$> f x) = Pure <$> η (f x)
+      rw[η.preserves_map]
+    | Not x hx =>
+      change η (Not <$> traverse f x) = Not <$> traverse (η.app q ∘ f) x
+      rw[η.preserves_map, hx]
+    | And x y hx hy =>
+      change
+        η (And <$> traverse f x <*> traverse f y)
+        = And <$> traverse (η.app q ∘ f) x <*> traverse (η.app q ∘ f) y
+      rw[η.preserves_seq, η.preserves_map, hx, hy]
+    | Or x y hx hy =>
+      change
+        η (Or <$> traverse f x <*> traverse f y)
+        = Or <$> traverse (η.app q ∘ f) x <*> traverse (η.app q ∘ f) y
+      rw[η.preserves_seq, η.preserves_map, hx, hy]
+    | Implies x y hx hy =>
+      change
+        η (Implies <$> traverse f x <*> traverse f y)
+        = Implies <$> traverse (η.app q ∘ f) x <*> traverse (η.app q ∘ f) y
+      rw[η.preserves_seq, η.preserves_map, hx, hy]
+    | Equivalent x y hx hy =>
+      change
+        η (Equivalent <$> traverse f x <*> traverse f y)
+        = Equivalent <$> traverse (η.app q ∘ f) x <*> traverse (η.app q ∘ f) y
+      rw[η.preserves_seq, η.preserves_map, hx, hy]
 
 end Formula
