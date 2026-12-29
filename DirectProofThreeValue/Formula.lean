@@ -227,40 +227,33 @@ instance instDecidableLT {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
     | Bin n w x, Bin o y z =>
       if h₁ : n < o then
         isTrue <| _LT.binLTbinOp h₁
-      else
-        if h₂ : n = o then
-          match instDecidableLT w y with
-          | isTrue h₃ => by
-            cases h₂
-            exact isTrue <| _LT.binLTbinLeft h₃
-          | isFalse h₃ =>
-            if h₄ : w = y then
-              match instDecidableLT x z with
-              | isTrue h₅ => by
-                cases h₂
-                cases h₄
-                exact isTrue <| _LT.binLTbinRight h₅
-              | isFalse h₅ => by
-                apply isFalse
-                intro h₆
-                match h₆ with
-                | _LT.binLTbinOp h₁' => exact h₁ h₁'
-                | _LT.binLTbinLeft h₃' => exact h₃ h₃'
-                | _LT.binLTbinRight h₅' => exact h₅ h₅'
-            else by
-              apply isFalse
-              intro h₅
-              match h₅ with
-              | _LT.binLTbinOp h₁' => exact h₁ h₁'
-              | _LT.binLTbinLeft h₃' => exact h₃ h₃'
-              | _LT.binLTbinRight _ => exact h₄ rfl
-        else by
-          apply isFalse
-          intro h₃
-          match h₃ with
-          | _LT.binLTbinOp h₁' => exact h₁ h₁'
-          | _LT.binLTbinLeft _ => exact h₂ rfl
-          | _LT.binLTbinRight _ => exact h₂ rfl
+      else if h₂ : n = o then
+        match instDecidableLT w y with
+        | isTrue h₃ => by
+          cases h₂
+          exact isTrue <| _LT.binLTbinLeft h₃
+        | isFalse h₃ =>
+          if h₄ : w = y then
+            match instDecidableLT x z with
+            | isTrue h₅ => by
+              cases h₂
+              cases h₄
+              exact isTrue <| _LT.binLTbinRight h₅
+            | isFalse h₅ => isFalse <| fun h₆ =>
+              match h₆ with
+              | _LT.binLTbinOp h₁' => h₁ h₁'
+              | _LT.binLTbinLeft h₃' => h₃ h₃'
+              | _LT.binLTbinRight h₅' => h₅ h₅'
+          else isFalse <| fun h₅ =>
+            match h₅ with
+            | _LT.binLTbinOp h₁' => h₁ h₁'
+            | _LT.binLTbinLeft h₃' => h₃ h₃'
+            | _LT.binLTbinRight _ => h₄ rfl
+      else isFalse <| fun h₃ =>
+        match h₃ with
+        | _LT.binLTbinOp h₁' => h₁ h₁'
+        | _LT.binLTbinLeft _ => h₂ rfl
+        | _LT.binLTbinRight _ => h₂ rfl
 
 -- instance : IsLinearOrder Op where
 --   le_refl x := Op._LE.Refl
