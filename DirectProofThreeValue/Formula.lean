@@ -1,5 +1,6 @@
 import Mathlib.Control.Traversable.Basic
 import Mathlib.Control.Applicative
+import Mathlib.Data.Fintype.Defs
 
 open Std
 open Functor (map)
@@ -182,7 +183,11 @@ inductive _LT {p : Type} [LT p] : Formula p → Formula p → Prop
 instance {p : Type} [LT p] : LT (Formula p) where
   lt := _LT
 
-instance : DecidableLT Op
+instance : Fintype Op where
+  elems := {val := {Both, Either, Implies, Equivalent}, nodup := by simp}
+  complete x := by cases x <;> simp
+
+instance Op.instDecidableLT : DecidableLT Op
   | Both, Both => isFalse nofun
   | Both, Either => isTrue Op._LT.BothLTEither
   | Both, Implies => isTrue Op._LT.BothLTImplies
@@ -255,16 +260,105 @@ instance instDecidableLT {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
         | _LT.binLTbinLeft _ => h₂ rfl
         | _LT.binLTbinRight _ => h₂ rfl
 
--- instance : IsLinearOrder Op where
---   le_refl x := Op._LE.Refl
---   le_trans x y z := sorry
---   le_antisymm x y := by
---     cases x <;> cases y <;> simp
---   le_total := sorry
+instance : LE Op where
+  le x y := ¬y < x
 
--- instance : IsLinearOrder (Formula p)
+instance {p : Type} [LT p] : LE (Formula p) where
+  le x y := ¬y < x
 
--- TODO le, linear order, decidable le, lawful lt, repr
+instance : DecidableLE Op
+  | x, y =>
+    match Op.instDecidableLT y x with
+    | isTrue h => isFalse (fun h' => h' h)
+    | isFalse h => isTrue h
+
+instance {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
+  : DecidableLE (Formula p)
+    | x, y =>
+      match instDecidableLT y x with
+      | isTrue h => isFalse (fun h' => h' h)
+      | isFalse h => isTrue h
+
+theorem Op.lt_antisymm : ∀ x y : Op, x < y → ¬y < x := by decide
+
+theorem lt_antisymm {p : Type} [LT p] [h : Asymm fun (x1 x2 : p) => x1 < x2]
+  : ∀ x y : Formula p, x < y → ¬y < x
+  | Pure _, Pure _, _LT.pureLTpure h₁ => fun h₂ =>
+    match h₂ with
+    | _LT.pureLTpure h₁' => h.asymm _ _ h₁ h₁'
+  | Pure _, ~ _, _ => nofun
+  | Pure _, Bin _ _ _, _ => nofun
+  | ~ _, ~ _, _LT.notLTnot h₁ => fun h₂ =>
+    match h₂ with
+    | _LT.notLTnot h₁' => lt_antisymm _ _ h₁ h₁'
+  | ~ _, Bin _ _ _, _ => nofun
+  | Bin _ _ _, Bin _ _ _, h₁ => fun h₂ =>
+    match h₁, h₂ with
+    | _LT.binLTbinRight h₃, _LT.binLTbinRight h₄ => lt_antisymm _ _ h₃ h₄
+    | _LT.binLTbinRight h₃, _LT.binLTbinLeft h₄ => lt_antisymm _ _ h₄ h₄
+    | _LT.binLTbinRight h₃, _LT.binLTbinOp h₄ => Op.lt_antisymm _ _ h₄ h₄
+    | _LT.binLTbinLeft h₃, _LT.binLTbinRight h₄ => lt_antisymm _ _ h₃ h₃
+    | _LT.binLTbinLeft h₃, _LT.binLTbinLeft h₄ => lt_antisymm _ _ h₃ h₄
+    | _LT.binLTbinLeft h₃, _LT.binLTbinOp h₄ => Op.lt_antisymm _ _ h₄ h₄
+    | _LT.binLTbinOp h₃, _LT.binLTbinRight h₄ => Op.lt_antisymm _ _ h₃ h₃
+    | _LT.binLTbinOp h₃, _LT.binLTbinLeft h₄ => Op.lt_antisymm _ _ h₃ h₃
+    | _LT.binLTbinOp h₃, _LT.binLTbinOp h₄ => Op.lt_antisymm _ _ h₃ h₄
+
+instance : LawfulOrderLT Op where
+  lt_iff := by decide
+
+instance {p : Type} [LT p] [h : Asymm fun (x1 x2 : p) => x1 < x2]
+  : LawfulOrderLT (Formula p) where
+    lt_iff x y := by
+      constructor
+      · exact fun h => ⟨lt_antisymm _ _ h, fun h' => h' h⟩
+      · intro ⟨h₁, h₂⟩
+        rw[← @Classical.not_not (x < y)]
+        exact h₂
+
+instance : IsLinearOrder Op where
+  le_refl := by decide
+  le_trans := by decide
+  le_antisymm := by decide
+  le_total := by decide
+
+instance {p : Type} [LT p] [LE p] [LawfulOrderLT p] [IsLinearOrder p]
+  : IsLinearOrder (Formula p) where
+  le_refl
+  | Pure x => fun h₁ => match h₁ with
+    | _LT.pureLTpure h₂ => by simp[LawfulOrderLT.lt_iff] at h₂
+  | ~ x => fun h₁ => match h₁ with
+    | _LT.notLTnot h₂ => by
+      change x < x at h₂
+      simp[LawfulOrderLT.lt_iff] at h₂
+  | Bin o x y => fun h₁ => match h₁ with
+    | _LT.binLTbinOp h₂ => by simp[LawfulOrderLT.lt_iff] at h₂
+    | _LT.binLTbinLeft h₂ => by
+      change x < x at h₂
+      simp[LawfulOrderLT.lt_iff] at h₂
+    | _LT.binLTbinRight h₂ => by
+      change y < y at h₂
+      simp[LawfulOrderLT.lt_iff] at h₂
+  le_trans x y z h₁ h₂ := fun h₃ => by
+    induction h₃ with
+    | pureLTpure =>
+      rename_i z x h₃
+      match y with
+      | Pure y => sorry
+      | ~ y => sorry
+      | Bin o l r => sorry
+    | pureLTnot => sorry
+    | pureLTbin => sorry
+    | notLTnot => sorry
+    | notLTbin => sorry
+    | binLTbinOp => sorry
+    | binLTbinLeft => sorry
+    | binLTbinRight => sorry
+
+  le_antisymm := sorry
+  le_total := sorry
+
+-- TODO linear order, repr
 
 
 end Formula
