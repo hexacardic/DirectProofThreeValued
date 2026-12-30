@@ -2,7 +2,7 @@ import Mathlib.Control.Traversable.Basic
 import Mathlib.Control.Applicative
 import Mathlib.Data.Fintype.Defs
 
-open Std
+open Std (Asymm)
 open Functor (map)
 open Traversable (traverse)
 
@@ -25,7 +25,7 @@ inductive Formula (p : Type) : Type where
 
 namespace Formula
 
-open Op
+open Op (Both Either Implies Equivalent)
 
 prefix:110 " ~ " => Not
 infix:120 " ⋀ " => Bin Both
@@ -235,14 +235,14 @@ instance instDecidableLT {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
       else if h₂ : n = o then
         match instDecidableLT w y with
         | isTrue h₃ => by
-          cases h₂
+          subst h₂
           exact isTrue <| _LT.binLTbinLeft h₃
         | isFalse h₃ =>
           if h₄ : w = y then
             match instDecidableLT x z with
             | isTrue h₅ => by
-              cases h₂
-              cases h₄
+              subst h₂
+              subst h₄
               exact isTrue <| _LT.binLTbinRight h₅
             | isFalse h₅ => isFalse <| fun h₆ =>
               match h₆ with
@@ -266,13 +266,13 @@ instance : LE Op where
 instance {p : Type} [LT p] : LE (Formula p) where
   le x y := ¬y < x
 
-instance : DecidableLE Op
+instance Op.instDecidableLE : DecidableLE Op
   | x, y =>
     match Op.instDecidableLT y x with
     | isTrue h => isFalse (fun h' => h' h)
     | isFalse h => isTrue h
 
-instance {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
+instance instDecidableLE {p : Type} [LT p] [DecidableLT p] [DecidableEq p]
   : DecidableLE (Formula p)
     | x, y =>
       match instDecidableLT y x with
@@ -304,61 +304,247 @@ theorem lt_antisymm {p : Type} [LT p] [h : Asymm fun (x1 x2 : p) => x1 < x2]
     | _LT.binLTbinOp h₃, _LT.binLTbinLeft h₄ => Op.lt_antisymm _ _ h₃ h₃
     | _LT.binLTbinOp h₃, _LT.binLTbinOp h₄ => Op.lt_antisymm _ _ h₃ h₄
 
-instance : LawfulOrderLT Op where
-  lt_iff := by decide
+instance Op.instLinearOrder : LinearOrder Op where
+  toDecidableLE := Op.instDecidableLE
+  lt_iff_le_not_ge := by decide
+  le_refl := by decide
+  le_trans := by decide
+  le_antisymm := by decide
+  le_total := by decide
 
-instance {p : Type} [LT p] [h : Asymm fun (x1 x2 : p) => x1 < x2]
-  : LawfulOrderLT (Formula p) where
-    lt_iff x y := by
+theorem _lt_trichotomy {p : Type} [LinearOrder p] (x y : Formula p) :
+  x < y ∨ x = y ∨ y < x := by
+    induction x generalizing y with
+    | Pure x => match y with
+      | Pure y =>
+        obtain xLTy | xEQy | yLTx := lt_trichotomy x y
+        · left
+          exact _LT.pureLTpure xLTy
+        · simp[xEQy]
+        · right
+          right
+          exact _LT.pureLTpure yLTx
+      | ~ _ => left ; exact _LT.pureLTnot
+      | Bin _ _ _ => left ; exact _LT.pureLTbin
+    | Not x ih => match y with
+      | Pure _ => right ; right ; exact _LT.pureLTnot
+      | Not y =>
+        obtain xLTy | xEQy | yLTx := ih y
+        · left
+          exact _LT.notLTnot xLTy
+        · simp[xEQy]
+        · right
+          right
+          exact _LT.notLTnot yLTx
+      | Bin _ _ _ => left ; exact _LT.notLTbin
+    | Bin o l r ihl ihr => match y with
+      | Pure _ => right ; right ; exact _LT.pureLTbin
+      | Not _ => right ; right ; exact _LT.notLTbin
+      | Bin n k s =>
+        obtain oLTn | oEQn | nLTo := lt_trichotomy o n
+        · left
+          exact _LT.binLTbinOp oLTn
+        · subst oEQn
+          obtain lLTk | lEQk | kLTl := ihl k
+          · left
+            exact _LT.binLTbinLeft lLTk
+          · subst lEQk
+            obtain rLTs | rEQs | sLTr := ihr s
+            · left
+              exact _LT.binLTbinRight rLTs
+            · simp[rEQs]
+            · right
+              right
+              exact _LT.binLTbinRight sLTr
+          · right
+            right
+            exact _LT.binLTbinLeft kLTl
+        · right
+          right
+          exact _LT.binLTbinOp nLTo
+
+instance instLinearOrder {p : Type} [LinearOrder p]
+  : LinearOrder (Formula p) where
+    toDecidableLE := instDecidableLE
+
+    lt_iff_le_not_ge x y := by
       constructor
       · exact fun h => ⟨lt_antisymm _ _ h, fun h' => h' h⟩
       · intro ⟨h₁, h₂⟩
         rw[← @Classical.not_not (x < y)]
         exact h₂
 
-instance : IsLinearOrder Op where
-  le_refl := by decide
-  le_trans := by decide
-  le_antisymm := by decide
-  le_total := by decide
+    le_refl
+    | Pure x => fun pxLTpx => match pxLTpx with
+      | _LT.pureLTpure xLTx => by simp at xLTx
+    | ~ x => fun nxLTnx => match nxLTnx with
+      | _LT.notLTnot xLTx => lt_antisymm x x xLTx xLTx
+    | Bin o x y => fun h => match h with
+      | _LT.binLTbinOp oLTo => by simp at oLTo
+      | _LT.binLTbinLeft xLTx => lt_antisymm x x xLTx xLTx
+      | _LT.binLTbinRight yLTy => lt_antisymm y y yLTy yLTy
 
-instance {p : Type} [LT p] [LE p] [LawfulOrderLT p] [IsLinearOrder p]
-  : IsLinearOrder (Formula p) where
-  le_refl
-  | Pure x => fun h₁ => match h₁ with
-    | _LT.pureLTpure h₂ => by simp[LawfulOrderLT.lt_iff] at h₂
-  | ~ x => fun h₁ => match h₁ with
-    | _LT.notLTnot h₂ => by
-      change x < x at h₂
-      simp[LawfulOrderLT.lt_iff] at h₂
-  | Bin o x y => fun h₁ => match h₁ with
-    | _LT.binLTbinOp h₂ => by simp[LawfulOrderLT.lt_iff] at h₂
-    | _LT.binLTbinLeft h₂ => by
-      change x < x at h₂
-      simp[LawfulOrderLT.lt_iff] at h₂
-    | _LT.binLTbinRight h₂ => by
-      change y < y at h₂
-      simp[LawfulOrderLT.lt_iff] at h₂
-  le_trans x y z h₁ h₂ := fun h₃ => by
-    induction h₃ with
-    | pureLTpure =>
-      rename_i z x h₃
-      match y with
-      | Pure y => sorry
-      | ~ y => sorry
-      | Bin o l r => sorry
-    | pureLTnot => sorry
-    | pureLTbin => sorry
-    | notLTnot => sorry
-    | notLTbin => sorry
-    | binLTbinOp => sorry
-    | binLTbinLeft => sorry
-    | binLTbinRight => sorry
+    le_trans x y z xLEy yLEz := fun zLTx => by
+      induction zLTx generalizing y with
+      | pureLTpure =>
+        rename_i c a cLTa
+        match y with
+        | Pure b =>
+          have ⟨cLEa, aNLEc⟩ := lt_iff_le_not_ge.mp cLTa
+          obtain aLEb | bLEa := le_total a b
+          · have cLEb := le_trans cLEa aLEb
+            apply yLEz ∘ _LT.pureLTpure
+            rw[lt_iff_le_not_ge]
+            refine ⟨cLEb, ?_⟩
+            intro bLEc
+            cases le_antisymm cLEb bLEc
+            exact aNLEc aLEb
+          · apply xLEy ∘ _LT.pureLTpure
+            rw[lt_iff_le_not_ge]
+            refine ⟨bLEa, ?_⟩
+            intro aLEb
+            cases le_antisymm aLEb bLEa
+            exact yLEz <| _LT.pureLTpure cLTa
+        | ~ _ => exact yLEz _LT.pureLTnot
+        | Bin _ _ _ => exact yLEz _LT.pureLTbin
+      | pureLTnot => match y with
+        | Pure _ => exact xLEy _LT.pureLTnot
+        | ~ _ => exact yLEz _LT.pureLTnot
+        | Bin _ _ _ => exact yLEz _LT.pureLTbin
+      | pureLTbin => match y with
+        | Pure _ => exact xLEy _LT.pureLTbin
+        | ~ _ => exact yLEz _LT.pureLTnot
+        | Bin _ _ _ => exact yLEz _LT.pureLTbin
+      | notLTnot =>
+        rename_i c a cLTa ih
+        match y with
+        | Pure _ => exact xLEy _LT.pureLTnot
+        | ~ b => exact ih b (xLEy ∘ _LT.notLTnot) (yLEz ∘ _LT.notLTnot)
+        | Bin _ _ _ => exact yLEz _LT.notLTbin
+      | notLTbin => match y with
+        | Pure _ => exact xLEy _LT.pureLTbin
+        | ~ _ => exact xLEy _LT.notLTbin
+        | Bin _ _ _ => exact yLEz _LT.notLTbin
+      | binLTbinOp =>
+        rename_i o m oLTm
+        match y with
+        | Pure _ => exact xLEy _LT.pureLTbin
+        | ~ _ => exact xLEy _LT.notLTbin
+        | Bin n _ _ =>
+          have ⟨oLEm, mNLEo⟩ := lt_iff_le_not_ge.mp oLTm
+          obtain mLEn | nLEm := le_total m n
+          · have oLEn := le_trans oLEm mLEn
+            apply yLEz ∘ _LT.binLTbinOp
+            rw[lt_iff_le_not_ge]
+            refine ⟨oLEn, ?_⟩
+            intro nLEo
+            cases le_antisymm oLEn nLEo
+            exact mNLEo mLEn
+          · apply xLEy ∘ _LT.binLTbinOp
+            rw[lt_iff_le_not_ge]
+            refine ⟨nLEm, ?_⟩
+            intro mLEn
+            cases le_antisymm mLEn nLEm
+            exact yLEz <| _LT.binLTbinOp oLTm
+      | binLTbinLeft =>
+        rename_i c _ a _ o cLTa ih
+        match y with
+        | Pure _ => exact xLEy _LT.pureLTbin
+        | ~ _ => exact xLEy _LT.notLTbin
+        | Bin n b _ =>
+          obtain nLTo | nEQo | oLTn := lt_trichotomy n o
+          · exact xLEy <| _LT.binLTbinOp nLTo
+          · subst nEQo
+            exact ih b (xLEy ∘ _LT.binLTbinLeft) (yLEz ∘ _LT.binLTbinLeft)
+          · exact yLEz <| _LT.binLTbinOp oLTn
+      | binLTbinRight =>
+        rename_i l c a o cLTa ih
+        match y with
+        | Pure _ => exact xLEy _LT.pureLTbin
+        | ~ _ => exact xLEy _LT.notLTbin
+        | Bin n k b =>
+          obtain nLTo | nEQo | oLTn := lt_trichotomy n o
+          · exact xLEy <| _LT.binLTbinOp nLTo
+          · subst nEQo
+            obtain lLTk | lEQk | kLTl := _lt_trichotomy l k
+            · exact yLEz <| _LT.binLTbinLeft lLTk
+            · subst lEQk
+              exact ih b (xLEy ∘ _LT.binLTbinRight) (yLEz ∘ _LT.binLTbinRight)
+            · exact xLEy <| _LT.binLTbinLeft kLTl
+          · exact yLEz <| _LT.binLTbinOp oLTn
 
-  le_antisymm := sorry
-  le_total := sorry
+    le_antisymm x y xLEy yLEx := by
+      induction x generalizing y <;> cases y
+      · rename_i a b
+        obtain aLTb | aEQb | bLTa := lt_trichotomy a b
+        · cases yLEx <| _LT.pureLTpure aLTb
+        · rw[aEQb]
+        · cases xLEy <| _LT.pureLTpure bLTa
+      · cases yLEx _LT.pureLTnot
+      · cases yLEx _LT.pureLTbin
+      · cases xLEy _LT.pureLTnot
+      · rename_i a ih b
+        rw[ih b (xLEy ∘ _LT.notLTnot) (yLEx ∘ _LT.notLTnot)]
+      · cases yLEx _LT.notLTbin
+      · cases xLEy _LT.pureLTbin
+      · cases xLEy _LT.notLTbin
+      · rename_i o l r ihl ihr n k s
+        cases Op.instLinearOrder.le_antisymm o n
+          (xLEy ∘ _LT.binLTbinOp)
+          (yLEx ∘ _LT.binLTbinOp)
+        cases ihl k (xLEy ∘ _LT.binLTbinLeft) (yLEx ∘ _LT.binLTbinLeft)
+        cases ihr s (xLEy ∘ _LT.binLTbinRight) (yLEx ∘ _LT.binLTbinRight)
+        rfl
 
--- TODO linear order, repr
+    le_total
+    | Pure x, Pure y => by
+      obtain xLEy | yLEx := le_total x y
+      · left
+        intro pyLTpx
+        match pyLTpx with
+        | _LT.pureLTpure yLTx =>
+          rw[lt_iff_le_not_ge] at yLTx
+          exact yLTx.2 xLEy
+      · right
+        intro pxLTpy
+        match pxLTpy with
+        | _LT.pureLTpure xLTy =>
+          rw[lt_iff_le_not_ge] at xLTy
+          exact xLTy.2 yLEx
+    | Pure _, ~ _ => by left ; nofun
+    | Pure _, Bin _ _ _ => by left ; nofun
+    | ~ _, Pure _ => by right ; nofun
+    | ~ x, ~ y => by
+      change ¬ ~ y < ~ x ∨ ¬ ~ x < ~ y
+      rw[← Classical.not_and_iff_not_or_not]
+      intro ⟨h₁, h₂⟩
+      match h₁, h₂ with
+      | _LT.notLTnot yLTx, _LT.notLTnot xLTy =>
+        exact lt_antisymm x y xLTy yLTx
+    | ~ _, Bin _ _ _ => by left ; nofun
+    | Bin _ _ _, Pure _ => by right ; nofun
+    | Bin _ _ _, ~ _ => by right ; nofun
+    | Bin o l r, Bin n k s => by
+      change ¬Bin n k s < Bin o l r ∨ ¬Bin o l r < Bin n k s
+      rw[← Classical.not_and_iff_not_or_not]
+      intro ⟨h₁, h₂⟩
+      match h₁, h₂ with
+      | _LT.binLTbinOp nLTo, _LT.binLTbinOp oLTn =>
+        exact Op.lt_antisymm n o nLTo oLTn
+      | _LT.binLTbinOp oLTo, _LT.binLTbinLeft _ => cases oLTo
+      | _LT.binLTbinOp oLTo, _LT.binLTbinRight _ => cases oLTo
+      | _LT.binLTbinLeft _, _LT.binLTbinOp oLTo => cases oLTo
+      | _LT.binLTbinLeft kLTl, _LT.binLTbinLeft lLTk =>
+        exact lt_antisymm l k lLTk kLTl
+      | _LT.binLTbinLeft lLTl, _LT.binLTbinRight _ =>
+        exact lt_antisymm l l lLTl lLTl
+      | _LT.binLTbinRight _, _LT.binLTbinOp oLTo => cases oLTo
+      | _LT.binLTbinRight _, _LT.binLTbinLeft lLTl =>
+        exact lt_antisymm l l lLTl lLTl
+      | _LT.binLTbinRight sLTr, _LT.binLTbinRight rLTs =>
+        exact lt_antisymm r s rLTs sLTr
+
+-- TODO repr
 
 
 end Formula
