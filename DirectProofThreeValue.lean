@@ -1,2 +1,3 @@
 import DirectProofThreeValue.Basic
 import DirectProofThreeValue.Formula
+import DirectProofThreeValue.Sequent

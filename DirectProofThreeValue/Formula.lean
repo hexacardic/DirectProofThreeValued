@@ -112,9 +112,9 @@ def _bind {p q : Type} : Formula p → (p → Formula q) → Formula q
   | Bin o x y, f => Bin o (_bind x f) (_bind y f)
 
 instance : Monad Formula where
-  map := Formula._map
-  pure := Formula.Pure
-  bind := Formula._bind
+  map := _map
+  pure := Pure
+  bind := _bind
 
 instance : LawfulMonad Formula := LawfulMonad.mk'
   (id_map := by
@@ -163,7 +163,7 @@ def _traverse {m : Type → Type} [Applicative m] {p q : Type} :
   | f, Bin o x y => Bin o <$> _traverse f x <*> _traverse f y
 
 instance : Traversable Formula where
-  traverse := Formula._traverse
+  traverse := _traverse
 
 instance : LawfulTraversable Formula where
   id_traverse x := by
@@ -339,12 +339,12 @@ theorem lt_antisymm {p : Type} [LT p] [h : Asymm fun (a b : p) => a < b]
       | lt.binLTbinOp h₃, lt.binLTbinLeft h₄ => Op.lt_antisymm _ _ h₃ h₃
       | lt.binLTbinOp h₃, lt.binLTbinOp h₄ => Op.lt_antisymm _ _ h₃ h₄
 
-theorem lt_trichotomy {p : Type} [LinearOrder p] (x y : Formula p) :
+theorem _lt_trichotomy {p : Type} [LinearOrder p] (x y : Formula p) :
   x < y ∨ x = y ∨ y < x := by
     induction x generalizing y with
     | Pure x => match y with
       | Pure y =>
-        obtain xLTy | xEQy | yLTx := Std.lt_trichotomy x y
+        obtain xLTy | xEQy | yLTx := lt_trichotomy x y
         · left
           exact lt.pureLTpure xLTy
         · simp[xEQy]
@@ -368,7 +368,7 @@ theorem lt_trichotomy {p : Type} [LinearOrder p] (x y : Formula p) :
       | Pure _ => right ; right ; exact lt.pureLTbin
       | Not _ => right ; right ; exact lt.notLTbin
       | Bin n k s =>
-        obtain oLTn | oEQn | nLTo := Std.lt_trichotomy o n
+        obtain oLTn | oEQn | nLTo := lt_trichotomy o n
         · left
           exact lt.binLTbinOp oLTn
         · subst oEQn
@@ -478,7 +478,7 @@ instance {p : Type} [LinearOrder p] : LinearOrder (Formula p) where
       | Pure _ => exact xLEy lt.pureLTbin
       | ~ _ => exact xLEy lt.notLTbin
       | Bin n b _ =>
-        obtain nLTo | nEQo | oLTn := Std.lt_trichotomy n o
+        obtain nLTo | nEQo | oLTn := lt_trichotomy n o
         · exact xLEy <| lt.binLTbinOp nLTo
         · subst nEQo
           exact ih b (xLEy ∘ lt.binLTbinLeft) (yLEz ∘ lt.binLTbinLeft)
@@ -489,10 +489,10 @@ instance {p : Type} [LinearOrder p] : LinearOrder (Formula p) where
       | Pure _ => exact xLEy lt.pureLTbin
       | ~ _ => exact xLEy lt.notLTbin
       | Bin n k b =>
-        obtain nLTo | nEQo | oLTn := Std.lt_trichotomy n o
+        obtain nLTo | nEQo | oLTn := lt_trichotomy n o
         · exact xLEy <| lt.binLTbinOp nLTo
         · subst nEQo
-          obtain lLTk | lEQk | kLTl := lt_trichotomy l k
+          obtain lLTk | lEQk | kLTl := _lt_trichotomy l k
           · exact yLEz <| lt.binLTbinLeft lLTk
           · subst lEQk
             exact ih b (xLEy ∘ lt.binLTbinRight) (yLEz ∘ lt.binLTbinRight)
@@ -500,7 +500,7 @@ instance {p : Type} [LinearOrder p] : LinearOrder (Formula p) where
         · exact yLEz <| lt.binLTbinOp oLTn
 
   le_antisymm x y xLEy yLEx := by
-    obtain xLTy | xEQy | yLTx := lt_trichotomy x y
+    obtain xLTy | xEQy | yLTx := _lt_trichotomy x y
     · cases yLEx xLTy
     · exact xEQy
     · cases xLEy yLTx
@@ -511,7 +511,7 @@ instance {p : Type} [LinearOrder p] : LinearOrder (Formula p) where
     exact fun ⟨yLTx, xLTy⟩ => lt_antisymm x y xLTy yLTx
 
 def reprPrec {p : Type} [Repr p] : Formula p → ℕ → Std.Format
-  | Pure x, prec => Repr.addAppParen ("Pure " ++ reprArg x) prec
+  | Pure x, prec => Repr.addAppParen ("pure " ++ reprArg x) prec
   | ~ x, prec =>
     if prec < 110 then
       " ~ " ++ reprPrec x 111

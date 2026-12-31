@@ -4,7 +4,6 @@ This is a lean project for proving the consistency and completeness of the propo
 
 ## Plan
 
-- Define formulas
 - Define sequents
 - Define semantics
 - Define deduction rules
